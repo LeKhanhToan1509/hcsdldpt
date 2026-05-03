@@ -1,5 +1,7 @@
 import os
+import re
 import base64
+import time
 from fastapi import APIRouter, UploadFile, File, HTTPException, Query, Form
 from fastapi.responses import FileResponse
 from typing import Optional
@@ -16,6 +18,13 @@ load_dotenv()
 router = APIRouter()
 
 FISH_DIR = os.getenv("FISH_DIR", "fish")
+
+
+def _sanitize_filename(filename: str) -> str:
+    """Loại bỏ path traversal và ký tự nguy hiểm."""
+    filename = os.path.basename(filename)
+    filename = re.sub(r'[^a-zA-Z0-9._\-]', '', filename)
+    return filename
 
 
 @router.post("/")
@@ -72,12 +81,23 @@ async def search(
         selected_features.append('hog')
         weights.append(weight_hog)
 
+    # Validation
+    if top_k < 1 or top_k > 100:
+        raise HTTPException(status_code=400, detail="top_k must be between 1 and 100")
+
+    for w in [weight_histogram, weight_shape, weight_texture, weight_color_moments, weight_hog]:
+        if w < 0:
+            raise HTTPException(status_code=400, detail="Weights must be non-negative")
+
     if not selected_features:
         raise HTTPException(status_code=400, detail="No features available in database")
 
     # Normalize weights
     total_weight = sum(weights)
     weights = [w / total_weight for w in weights]
+
+    # Bắt đầu đo thời gian truy vấn
+    start_time = time.time()
 
     # Search với từng feature
     all_scores = {}  # filename -> {feature: score}
@@ -125,18 +145,27 @@ async def search(
     _, query_buffer = cv2.imencode('.jpg', cv2.resize(final, (150, 100)))
     query_thumbnail = base64.b64encode(query_buffer).decode('utf-8')
 
+    # Kết thúc đo thời gian và tính toán latency
+    end_time = time.time()
+    latency_ms = round((end_time - start_time) * 1000)
+
     return {
         "query_thumbnail": query_thumbnail,
         "features_used": selected_features,
         "weights": {f: round(w, 2) for f, w in zip(selected_features, weights)},
         "results": response_results,
-        "total_results": len(response_results)
+        "total_results": len(response_results),
+        "latency_ms": latency_ms
     }
 
 
 @router.get("/image/{filename}")
 async def get_image(filename: str):
-    img_path = os.path.join(FISH_DIR, filename)
+    safe_name = _sanitize_filename(filename)
+    if not safe_name:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+
+    img_path = os.path.join(FISH_DIR, safe_name)
 
     if not os.path.exists(img_path):
         raise HTTPException(status_code=404, detail="Image not found")

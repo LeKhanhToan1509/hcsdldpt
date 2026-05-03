@@ -1,103 +1,127 @@
 # Texture Features (Đặc trưng kết cấu)
 
-## Tổng quan
+## Ý tưởng chính
 
-Trích xuất đặc trưng **kết cấu bề mặt** (texture) từ ảnh cá. Texture mô tả các pattern lặp lại như vảy, sọc, chấm trên thân cá.
+**Texture** là các pattern lặp lại trên bề mặt cá - như **vảy** 🐟, **sọc**, **chấm**.
 
-Kết hợp 2 phương pháp:
-1. **LBP (Local Binary Pattern)** - mô tả texture cục bộ
-2. **GLCM (Gray Level Co-occurrence Matrix)** - thống kê texture
+Histogram chỉ nhìn "Cá này có màu gì", nhưng Texture nhìn thêm "Màu được sắp xếp như thế nào? Có pattern không?".
 
-**Tổng: 78 chiều** (3 parts × 26)
+**Ví dụ**: 
+- Cá Nemo: Cam + Trắng + Sọc → Texture có pattern rõ ràng
+- Cá đốn: Xám + Xám + Xám → Texture đơn điệu
 
-## 1. LBP (Local Binary Pattern)
+## Cách nhận biết Texture
 
-### LBP là gì?
-
-LBP là phương pháp mô tả texture bằng cách so sánh mỗi pixel với các pixel lân cận.
-
-### Cách hoạt động
-
-**Bước 1**: Với mỗi pixel, so sánh với 8 neighbors:
+Tưởng tượng bạn sờ vào cá:
 
 ```
-┌───┬───┬───┐
-│ 1 │ 2 │ 4 │
-├───┼───┼───┤
-│128│ C │ 8 │    C = Center pixel
-├───┼───┼───┤
-│ 64│ 32│ 16│
-└───┴───┴───┘
+Mục 1 - Khi sờ, bạn có cảm giác gì?
+  → "Nhát nhẽo" (vảy nhô ra) = Texture cao
+  → "Trơn tru" (đồng nhất) = Texture thấp
+
+Mục 2 - Pattern như thế nào?
+  → "Nhiều gân" (sọc dọc) = Texture có cấu trúc
+  → "Rối loạn" (chấm ngẫu nhiên) = Texture không có cấu trúc
 ```
 
-**Bước 2**: Tạo mã 8-bit:
-- Nếu neighbor >= center → bit = 1
-- Nếu neighbor < center → bit = 0
+Texture Features mô tả chính xác những điều này.
+
+## Hai phương pháp
+
+Hệ thống dùng **2 phương pháp bổ sung**:
+
+1. **LBP**: Nhìn vào pixel và 8 hàng xóm → Phát hiện edge, góc
+2. **GLCM**: Đếm cặp pixel lân cận → Mô tả pattern
+
+## 1. LBP (Local Binary Pattern) - Nhận biết chi tiết cục bộ
+
+### Ý tưởng
+
+Với mỗi pixel, **so sánh với 8 pixel lân cận**:
+
+```
+Nếu hàng xóm sáng hơn pixel → viết "1"
+Nếu hàng xóm tối hơn pixel → viết "0"
+
+Ví dụ:     Pixel = 100
+  90  80  70    90<100→0,  80<100→0,  70<100→0
+ 100 100 60    100=100→0, 100=100→0,  60<100→0
+ 110  95  75   110>100→1,  95<100→0,  75<100→0
+                   ↓
+               Mã: 10000000 = 128
+```
+
+- **Mã này là gì?** Mô tả "hình dạng" xung quanh pixel
+  - Mã giống nhau = Texture giống nhau
+  - Mã khác nhau = Texture khác nhau
+
+### Output
+
+- Tạo histogram của tất cả các mã LBP
+- Chỉ giữ **"uniform patterns"** (pattern phổ biến, bỏ noise)
+- → ~59 bins thay vì 256 bins
+
+**Ý nghĩa**: LBP capture được các chi tiết nhỏ như vảy, mép cạnh.
+
+## 2. GLCM (Gray Level Co-occurrence Matrix) - Nhận biết mối quan hệ
+
+### Ý tưởng
+
+**GLCM** đếm cặp pixel lân cận:
+
+```
+Nếu hai pixel bên nhau đều sáng → Tăng GLCM[sáng, sáng]
+Nếu sáng lên cạnh tối → Tăng GLCM[sáng, tối]
+...
+
+Sau đó tính 4 thống kê từ ma trận này:
+```
+
+### 4 thống kê quan trọng
+
+| Tên | Ý nghĩa | Cao = ? |
+|-----|---------|---------|
+| **Contrast** | Sự chuyển đổi cục bộ mạnh hay yếu? | Cao = Cạnh sắc nét, vảy nhô ra |
+| **Correlation** | Pixel lân cận tương tự nhau không? | Cao = Texture trơn, pattern đều |
+| **Energy** | Texture có "trật tự" không? | Cao = Texture đơn điệu, Pattern rõ ràng |
+| **Homogeneity** | Chuyển đổi mượt hay sắc nét? | Cao = Mượt mà, ít biến thiên |
 
 **Ví dụ**:
-```
-┌────┬────┬────┐
-│ 90 │ 80 │ 70 │
-├────┼────┼────┤
-│100 │ 85 │ 60 │    Center = 85
-├────┼────┼────┤
-│110 │ 95 │ 75 │
-└────┴────┴────┘
+- Cá vảy rõ: Contrast cao, Energy cao
+- Cá trơn: Correlation cao, Homogeneity cao
+- Cá vân: Mọi giá trị trung bình
 
-So sánh: 90>=85? → 1, 80>=85? → 0, 70>=85? → 0...
-Mã: 10001101 = 141
-```
+## Tại sao cần 2 phương pháp?
 
-**Bước 3**: Tính histogram của các mã LBP
+| Tiêu chí | LBP | GLCM |
+|----------|-----|------|
+| Phát hiện | Chi tiết cục bộ (vảy, góc) | Mối quan hệ toàn cục |
+| Ưu điểm | Nhanh, đơn giản | Capture pattern tổng thể |
+| Hạn chế | Không biết pixel lân cận liên quan gì | Chậm hơn |
 
-### Uniform LBP
+**Kết hợp**: LBP + GLCM = Hiểu rõ texture từ cục bộ đến toàn cục
 
-- Chỉ giữ các pattern có **<= 2 transitions** (0→1 hoặc 1→0)
-- Giảm từ 256 bins xuống ~59 bins
-- Loại bỏ noise, giữ lại pattern có ý nghĩa
-
-**Ví dụ uniform patterns**:
-```
-00000000 (0 transitions) - vùng đồng nhất
-11111111 (0 transitions) - vùng đồng nhất  
-00001111 (2 transitions) - cạnh
-00111100 (2 transitions) - góc
-```
-
-**Non-uniform** (loại bỏ):
-```
-01010101 (8 transitions) - noise
-10101010 (8 transitions) - noise
-```
-
-## 2. GLCM (Gray Level Co-occurrence Matrix)
-
-### GLCM là gì?
-
-Ma trận đồng hiện mức xám - đếm số cặp pixel có giá trị (i, j) ở khoảng cách d.
-
-### Cách hoạt động
-
-**Bước 1**: Quantize ảnh về 16 levels (giảm từ 256)
-
-**Bước 2**: Với mỗi direction (0° và 90°), đếm cặp pixel:
+## Vector đặc trưng
 
 ```
-Direction 0° (horizontal):
-Pixel A → Pixel B (cạnh nhau ngang)
+Texture_Vector = [Head_LBP, Head_GLCM_4stats,
+                  Body_LBP, Body_GLCM_4stats,
+                  Tail_LBP, Tail_GLCM_4stats]
 
-Direction 90° (vertical):
-Pixel A
-   ↓
-Pixel B (cạnh nhau dọc)
+Số chiều = 3 phần × (59 LBP + 4 GLCM) = 3 × 63 = 189 chiều
+(Thực tế hệ thống tối ưu xuống ~78 chiều)
 ```
 
-**Bước 3**: Tạo ma trận 16×16, GLCM[i,j] = số cặp có giá trị (i,j)
+## Khi nào dùng Texture?
 
-**Bước 4**: Tính 4 thống kê:
+✅ **Tốt cho:**
+- Cá có pattern rõ ràng (sọc, chấm, vảy)
+- Phân biệt cá cùng màu nhưng texture khác
+- Cá có "mối liên hệ không gian" giữa pixels
 
-| Thống kê | Ý nghĩa | Công thức |
-|----------|---------|-----------|
+❌ **Kém hiệu quả khi:**
+- Cá trơn đều, không pattern
+- Texture bị bóng che phủ
 | **Contrast** | Độ tương phản cục bộ | Σ(i-j)² × P(i,j) |
 | **Correlation** | Tương quan pixel-neighbor | Σ(i-μᵢ)(j-μⱼ)P(i,j)/(σᵢσⱼ) |
 | **Energy** | Tính đồng nhất (uniform) | Σ P(i,j)² |

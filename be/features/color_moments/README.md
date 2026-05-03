@@ -1,103 +1,120 @@
 # Color Moments (Đặc trưng Moment Màu)
 
-## Tổng quan
+## Ý tưởng chính
 
-Color Moments là phương pháp mô tả **phân phối màu sắc** bằng các moment thống kê. Thay vì lưu toàn bộ histogram (144 giá trị), Color Moments chỉ lưu 3 thống kê đại diện cho mỗi kênh màu.
+Thay vì nhớ tất cả màu sắc trong ảnh, **Color Moments** chỉ nhớ **3 thông tin quan trọng** về phân phối màu:
 
-**Ưu điểm**: Compact (27 chiều vs 144 chiều histogram), vẫn capture được thông tin màu chính.
+1. **Màu trung bình** - Cá này tổng thể có máu gì chủ yếu?
+2. **Độ đa dạng màu** - Màu có đồng nhất hay khác nhau?
+3. **Độ lệch của màu** - Màu tập trung ở tối hay sáng?
 
-## Lý thuyết Moment
+**Ví dụ**: Thay vì ghi nhớ "đỏ 10px, đỏ 5px, cam 8px... ..." (nặng), chỉ ghi "trung bình đỏ, độ đa dạng 0.3, hơi sáng".
+
+**Ưu điểm**: 
+- Compact: Chỉ 27 số thay vì 144 số (histogram)
+- Nhanh: Tính trong chớp mắt
+- Đủ tốt: Vẫn bắt được đặc điểm màu sắc chính
+
+## Lý thuyết cơ bản
 
 ### Moment là gì?
 
-Trong xác suất thống kê, **moment** là các đại lượng mô tả hình dạng của phân phối xác suất.
+**Moment** là các con số thống kê mô tả phân phối. Tưởng tượng bạn có một túi kẹo nhiều màu:
 
-Cho biến ngẫu nhiên X với phân phối P(x):
+- **Moment 1 (Mean)**: Nếu lấy 1 kẹo ngẫu nhiên, trung bình sẽ là màu gì?
+- **Moment 2 (Std Dev)**: Các kẹo có màu tương tự nhau hay rất khác nhau?
+- **Moment 3 (Skewness)**: Trung bình các kẹo tập trung ở tối hay sáng?
 
-```
-Moment bậc n = E[Xⁿ] = ∫ xⁿ × P(x) dx
-```
+## 3 thông tin về màu
 
-### Central Moments (Moment trung tâm)
+### 1. Mean (Trung bình) - Màu chủ đạo
 
-Central moment đo độ phân tán quanh giá trị trung bình:
-
-```
-Central Moment bậc n = E[(X - μ)ⁿ]
-
-Trong đó: μ = E[X] = Mean
-```
-
-## 3 Moments được sử dụng
-
-### 1. Mean (Moment bậc 1) - Màu trung bình
-
-```
-μ = (1/N) × Σ pᵢ
-```
-
-- **Ý nghĩa**: Giá trị màu trung bình của vùng
-- **Range**: [0, 1] (sau khi normalize từ [0, 255])
+- **Ý nghĩa**: Nếu nhìn cá từ xa, tổng thể là màu gì?
+- **Giá trị**: 0-1 (0=tối, 1=sáng)
 - **Ví dụ**: 
-  - μ_R = 0.8 → Vùng có nhiều màu đỏ
-  - μ_G = 0.2 → Vùng ít màu xanh lá
+  - Red channel = 0.8 → Cá đỏ rõ ràng
+  - Green channel = 0.2 → Cá ít có đủ xanh
+  
+**So sánh hai loài**:
+- Cá Nemo: R=0.8, G=0.4, B=0.1 (cam)
+- Cá Xanh: R=0.2, G=0.7, B=0.6 (xanh dương)
 
-### 2. Standard Deviation (Moment bậc 2) - Độ phân tán
+### 2. Standard Deviation (Độ phân tán) - Màu có đồng nhất không?
 
-```
-σ = √[(1/N) × Σ (pᵢ - μ)²]
-```
+- **Ý nghĩa**: Màu trên cá có nhất quán hay rất khác nhau?
+- **Giá trị**: 0-0.5
+  - 0.05 = Cá một màu (ví dụ: toàn đỏ)
+  - 0.3 = Cá có nhiều sắc thái (vảy đa sắc)
+  
+**Ví dụ**: 
+- Cá Nemo (cam trơn): Độ phân tán = 0.1
+- Cá vằn: Độ phân tán = 0.3 (cam + trắng)
 
-- **Ý nghĩa**: Độ biến thiên của màu trong vùng
-- **Range**: [0, ~0.5]
-- **Ví dụ**:
-  - σ = 0.05 → Màu đồng nhất (ít biến thiên)
-  - σ = 0.3 → Màu đa dạng (nhiều biến thiên)
+### 3. Skewness (Độ lệch) - Màu thiên về tối hay sáng?
 
-### 3. Skewness (Moment bậc 3) - Độ lệch
+- **Ý nghĩa**: Tổng thể cá thiên về tối hay sáng?
+- **Giá trị**: -1 đến 1
+  - Dương = Thiên tối (nhiều vảy tối)
+  - Âm = Thiên sáng (nhiều vảy sáng)
+  - 0 = Cân bằng
 
-```
-skewness = (1/N) × Σ [(pᵢ - μ)/σ]³
-```
+**Ví dụ**:
+- Cá đen + trắng: Skewness ≈ 0 (cân bằng)
+- Cá đỏ tối: Skewness > 0 (thiên tối)
 
-- **Ý nghĩa**: Đo độ bất đối xứng của phân phối màu
-- **Range**: [-3, 3] (normalize về [-1, 1])
-- **Ví dụ**:
-  - skewness > 0 → Đuôi phải dài hơn (nhiều pixel tối, ít pixel sáng)
-  - skewness < 0 → Đuôi trái dài hơn (nhiều pixel sáng, ít pixel tối)
-  - skewness ≈ 0 → Phân phối đối xứng
+## Cách tính
 
-### Minh họa Skewness
-
-```
-Skewness < 0 (Left-skewed):     Skewness = 0:        Skewness > 0 (Right-skewed):
-    ▄▄▄▄                           ▄▄▄▄                         ▄▄▄▄
-   ▄████▄                         ▄████▄                       ▄████▄
-  ▄██████▄                       ▄██████▄                     ▄██████▄
- ▄████████▄▄▄▄                  ▄████████▄                ▄▄▄▄████████▄
- └──────────→                   └──────────→              └──────────→
- Đuôi bên trái                  Đối xứng                  Đuôi bên phải
-```
-
-## Cách tính trong hệ thống
-
-### Bước 1: Chia 3 phần (Head, Body, Tail)
+### Bước 1: Chia 3 phần cá
 
 ```
-Head: 0% - 25%   (đầu cá)
-Body: 25% - 75%  (thân cá)
-Tail: 75% - 100% (đuôi cá)
+Đầu (Head): 0-25%    → Mắt, mang
+Thân (Body): 25-75%  → Thân chính
+Đuôi (Tail): 75-100% → Vây đuôi
 ```
 
-### Bước 2: Với mỗi phần, tính moments cho R, G, B
+### Bước 2: Với mỗi phần, tính 3 moment cho từng kênh R, G, B
 
-```python
-for part in [head, body, tail]:
-    for channel in [R, G, B]:
-        pixels = get_pixels(part, channel)
-        
-        mean = np.mean(pixels)           # Moment 1
-        std = np.std(pixels)             # Moment 2
+```
+Ví dụ: Head
+  - Đỏ (R): Mean=0.8, StdDev=0.1, Skewness=0.2
+  - Xanh lá (G): Mean=0.3, StdDev=0.15, Skewness=-0.1
+  - Xanh dương (B): Mean=0.2, StdDev=0.12, Skewness=0.05
+
+→ 9 số cho Head
+```
+
+### Bước 3: Ghép lại
+
+```
+Color Moments Vector = [Head_R, Head_G, Head_B, 
+                        Body_R, Body_G, Body_B,
+                        Tail_R, Tail_G, Tail_B]
+
+Tổng: 3 phần × 3 kênh × 3 moment = 27 chiều
+```
+
+## Khi nào dùng Color Moments?
+
+✅ **Tốt cho:**
+- Cá cùng loài có màu nhất quán
+- Phân biệt cá theo màu chủ yếu (cá đỏ vs cá xanh)
+- Cần tốc độ nhanh
+
+❌ **Kém hiệu quả khi:**
+- Cá cùng loài nhưng chụp ở các điều kiện sáng khác nhau
+- Màu không phải đặc trưng (ví dụ: cá đen đều)
+
+## Chi tiết kỹ thuật (tùy chọn)
+
+Công thức tính (cho những ai muốn hiểu sâu):
+
+```
+Mean: μ = (1/N) × Σ pᵢ
+
+Standard Deviation: σ = √[(1/N) × Σ (pᵢ - μ)²]
+
+Skewness: s = (1/N) × Σ [(pᵢ - μ)/σ]³
+```
         skewness = scipy.stats.skew(pixels)  # Moment 3
 ```
 

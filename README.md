@@ -8,7 +8,7 @@ A system for fish image similarity search using various feature extraction metho
 .
 ├── be/                     # Backend (FastAPI)
 │   ├── main.py            # FastAPI application
-│   ├── db.py              # PostgreSQL + pgvector database
+│   ├── db.py              # File-based feature storage (.npy)
 │   ├── preprocess.py      # Image preprocessing (GrabCut, PCA)
 │   ├── api/               # API routes
 │   │   ├── features.py    # Feature extraction API
@@ -33,15 +33,6 @@ A system for fish image similarity search using various feature extraction metho
 
 - Python 3.10+
 - Node.js 18+
-- PostgreSQL with pgvector extension
-
-### Database Setup
-
-```sql
-CREATE DATABASE fish_db;
-\c fish_db
-CREATE EXTENSION vector;
-```
 
 ### Backend
 
@@ -89,7 +80,7 @@ Divides fish image into 3 parts (Head 25%, Body 50%, Tail 25%) and computes RGB 
 
 - **Dimension**: 144 (3 parts x 16 bins x 3 channels)
 - **Preprocessing**: GrabCut background removal, PCA axis alignment
-- **Search**: pgvector cosine similarity
+- **Search**: cosine similarity via NumPy dot product on .npy feature vectors
 
 ## Adding New Features
 

@@ -213,9 +213,16 @@ function Search() {
                 flexWrap: 'wrap',
                 gap: '0.5rem'
               }}>
-                <h3 className="card-title" style={{ margin: 0 }}>
-                  Kết quả ({results.total_results} ảnh)
-                </h3>
+                <div>
+                  <h3 className="card-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    Kết quả ({results.total_results} ảnh)
+                    {results.latency_ms && (
+                      <span style={{ fontSize: '0.8rem', color: '#10b981', background: '#ecfdf5', padding: '2px 8px', borderRadius: '12px', fontWeight: 'normal' }}>
+                        ⏱ {results.latency_ms} ms
+                      </span>
+                    )}
+                  </h3>
+                </div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
                   {results.features_used.map(f => featureLabels[f]).join(' + ')}
                 </div>

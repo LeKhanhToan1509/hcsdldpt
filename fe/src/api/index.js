@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_BASE = 'http://localhost:8000/api';
+const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
 
 const api = axios.create({
   baseURL: API_BASE,
@@ -41,10 +41,10 @@ export const searchMultiFeature = (file, options) => {
 
 export const getStats = () => api.get('/features/stats/all');
 
-export const preprocessDemo = (file) => {
+export const preprocessDemo = (file, featureType = 'histogram') => {
   const formData = new FormData();
   formData.append('file', file);
-  return api.post('/preprocess/demo', formData);
+  return api.post(`/preprocess/demo?feature_type=${featureType}`, formData);
 };
 
 export default api;

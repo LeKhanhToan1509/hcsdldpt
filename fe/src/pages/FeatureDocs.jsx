@@ -55,7 +55,7 @@ function FeatureDocs() {
     try {
       const [featureRes, pipelineRes] = await Promise.all([
         extractFeature(featureType, file),
-        preprocessDemo(file)
+        preprocessDemo(file, featureType)
       ]);
       setVisualization(featureRes.data.visualization);
       if (pipelineRes.data.steps) {

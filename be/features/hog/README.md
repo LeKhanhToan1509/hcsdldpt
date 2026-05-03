@@ -1,166 +1,155 @@
 # HOG (Histogram of Oriented Gradients)
 
-## Tổng quan
+## Ý tưởng chính
 
-HOG là phương pháp trích xuất đặc trưng dựa trên **gradient** (đạo hàm ảnh). HOG capture được các **cạnh**, **đường viền**, và **pattern hướng** như sọc, vây của cá.
+**HOG** là phương pháp nhìn vào **các cạnh và hướng** của ảnh thay vì màu sắc hay hình dáng tổng thể.
 
-**Ưu điểm**: Bắt pattern tốt, robust với thay đổi màu sắc nhẹ, hiệu quả cho object detection.
+Tưởng tượng bạn vẽ **các mũi tên nhỏ** trên ảnh, mũi tên chỉ theo hướng mà ảnh thay đổi nhanh nhất (cạnh). Sau đó đếm:
+- Bao nhiêu mũi tên chỉ lên?
+- Bao nhiêu chỉ xuống?
+- Bao nhiêu chỉ ngang?
 
-## Lý thuyết Gradient
+**Ưu điểm**: 
+- Capture được **pattern, sọc, vây** tốt
+- Robust với **thay đổi ánh sáng** nhẹ
+- Dùng cho **object detection** hiệu quả
 
-### Gradient là gì?
+## Gradient là gì?
 
-Gradient của ảnh là **đạo hàm** theo không gian, đo sự thay đổi intensity giữa các pixel liền kề.
-
-```
-Gradient = (∂I/∂x, ∂I/∂y) = (Gx, Gy)
-
-Trong đó:
-- I(x,y): Intensity tại pixel (x,y)
-- Gx: Đạo hàm theo x (thay đổi ngang)
-- Gy: Đạo hàm theo y (thay đổi dọc)
-```
-
-### Tại sao Gradient quan trọng?
-
-- **Gradient lớn** = có cạnh (edge) tại đó
-- **Gradient nhỏ** = vùng đồng nhất
-- **Hướng gradient** = hướng vuông góc với cạnh
-
-### Minh họa
+**Gradient** là measure **"sự thay đổi nhanh"** trong ảnh.
 
 ```
-Ảnh gốc:          Gradient Gx:        Gradient Gy:
-┌─────────┐       ┌─────────┐         ┌─────────┐
-│░░░░█████│       │0 0 0++++│         │0 0 0 0 0│
-│░░░░█████│  →    │0 0 0++++│    +    │0 0 0 0 0│
-│░░░░█████│       │0 0 0++++│         │0 0 0 0 0│
-└─────────┘       └─────────┘         └─────────┘
-  Cạnh dọc         Phát hiện            Không có
-                   cạnh dọc             cạnh ngang
+Pixel Tối: 0   0   0
+           0  [?]  0      Nếu pixel [?] = 200
+Pixel Sáng: 0  200  0     → Có cạnh tại đây (gradient lớn)
+
+Pixel Tối:  0   0   0
+           0  [?]  0      Nếu pixel [?] = 5
+Pixel Tối:  0   5   0     → Không cạnh (gradient nhỏ)
 ```
 
-## Tính Gradient bằng Sobel
+## Hai hướng Gradient
 
-### Sobel Operator
-
-Sobel là filter 3×3 để tính đạo hàm:
+Gradient không chỉ có độ lớn, mà còn **hướng**:
 
 ```
-Sobel X (Gx):           Sobel Y (Gy):
-┌────┬────┬────┐        ┌────┬────┬────┐
-│ -1 │  0 │ +1 │        │ -1 │ -2 │ -1 │
-├────┼────┼────┤        ├────┼────┼────┤
-│ -2 │  0 │ +2 │        │  0 │  0 │  0 │
-├────┼────┼────┤        ├────┼────┼────┤
-│ -1 │  0 │ +1 │        │ +1 │ +2 │ +1 │
-└────┴────┴────┘        └────┴────┴────┘
+Gradient X (Gx):      Gradient Y (Gy):
+Thay đổi từ trái→phải  Thay đổi từ trên→dưới
+
+Ảnh có cạnh DỌC:    Gx = lớn, Gy = nhỏ
+Ảnh có cạnh NGANG:  Gx = nhỏ, Gy = lớn
+Ảnh có cạnh CHÉO:   Gx = trung bình, Gy = trung bình
 ```
 
-### Công thức tính:
+### Ví dụ trực quan
 
-```python
-Gx = Sobel_X * Image  # Convolution
-Gy = Sobel_Y * Image
+```
+Ảnh gốc:        Gradient mũi tên:
+│░░░░█████│     │→→→↓↓↓↓↓↓→│
+│░░░░█████│     │→→→↓↓↓↓↓↓→│  Cạnh DỌC: mũi tên trỏ xuống
+│░░░░█████│     │→→→↓↓↓↓↓↓→│
+└─────────┘     └──────────┘
+
+Ảnh gốc:        Gradient mũi tên:
+│░░░░░░░░░│     │─────────→│  Cạnh NGANG: mũi tên trỏ phải
+│█████████│     │→→→→→→→→→→│
+└─────────┘     └──────────┘
 ```
 
-## Magnitude và Orientation
+## Tính HOG
 
-### Magnitude (Độ lớn)
+### Bước 1: Tính Gradient với Sobel
 
-Đo **cường độ** của gradient (có cạnh mạnh hay yếu):
+Sobel là bộ lọc đơn giản để tính đạo hàm:
 
+```
+Sobel X (Gx):        Sobel Y (Gy):
+ -1  0 +1             -1 -2 -1
+ -2  0 +2              0  0  0
+ -1  0 +1             +1 +2 +1
+
+Áp dụng lên ảnh → Tính Gx và Gy cho từng pixel
+```
+
+### Bước 2: Tính Magnitude (độ lớn) và Orientation (hướng)
+
+```
+Magnitude = √(Gx² + Gy²)  ← Cạnh mạnh hay yếu?
+Orientation = arctan(Gy/Gx)  ← Cạnh chỉ hướng nào?
+```
+
+### Bước 3: Tính Histogram theo hướng
+
+Chia ảnh thành **grid 8×8 pixels** (cell), trong mỗi cell:
+
+1. **Lượng tử hóa hướng**: Chia 180° thành 9 bins (0°, 20°, 40°, ..., 160°)
+2. **Vote theo magnitude**: Thêm magnitude vào bin tương ứng
+
+```
+Cell 8×8:
+  Mũi tên ↑ (0°):    10 pixels
+  Mũi tên ↗ (45°):   15 pixels
+  Mũi tên → (90°):   20 pixels
+  ...
+  
+Histogram: [10, 5, 15, 20, 8, 2, 1, 0, 3]  (9 bins)
+```
+
+### Bước 4: Bình thường hóa và Ghép
+
+- **Ghép các cell** → Tạo block (thường 2×2 cell = 36 bins)
+- **Bình thường hóa block** (L2-norm) → Tránh được ảnh hưởng sáng tối
+- **Ghép tất cả block** → HOG vector cuối cùng
+
+## Chia 3 phần cá
+
+Tương tự Histogram, chia cá thành 3 phần:
+
+```
+Đầu (Head):    HOG_9bins
+Thân (Body):   HOG_9bins
+Đuôi (Tail):   HOG_9bins
+
+→ 3 × 9 = 27 chiều
+```
+
+(Hệ thống có thể dùng grid chi tiết hơn → Số chiều tăng)
+
+## Tại sao HOG mạnh?
+
+| Tiêu chí | HOG | Histogram | Texture |
+|----------|-----|-----------|---------|
+| Capture | Cạnh, hướng | Màu sắc | Pattern, kết cấu |
+| Robust | Thay đổi ánh sáng: TƯƠNG ĐỐI | TỐT (CDF) | TƯƠNG ĐỐI |
+| Object Detection | RẤT TỐT | KHÔNG | Có thể |
+| Cá thẳng | TỐT | TỐT | TỐT |
+
+## Khi nào dùng HOG?
+
+✅ **Tốt cho:**
+- Cá có sọc, vân, cạnh rõ ràng
+- Detect vây và các cấu trúc có hướng
+- Kết hợp với Histogram → Accuracy cao
+
+❌ **Kém khi:**
+- Cá trơn, bề mặt đơn điệu
+- Ảnh bị blur, mất chi tiết
+
+## Chi tiết kỹ thuật (tùy chọn)
+
+### Pipeline HOG
+
+1. **Chuyển Grayscale**: Bỏ màu, chỉ giữ độ sáng
+2. **Tính Gradient**: Dùng Sobel filter
+3. **Lượng tử hóa Orientation**: Chia 180° thành 9 bins
+4. **Cell Voting**: Mỗi pixel "bình chọn" cho bin tương ứng, theo độ lớn gradient
+5. **Block Normalization**: Gộp cells, chuẩn hóa để bất biến ánh sáng
+6. **Ghép Vector**: Nối tất cả blocks → HOG vector cuối
+
+**Công thức tính:**
 ```
 Magnitude = √(Gx² + Gy²)
-```
-
-- Magnitude lớn → Cạnh rõ ràng
-- Magnitude nhỏ → Vùng mịn
-
-### Orientation (Hướng)
-
-Đo **hướng** của gradient (cạnh chạy theo hướng nào):
-
-```
-θ = arctan(Gy / Gx)
-```
-
-- θ = 0° → Cạnh dọc
-- θ = 90° → Cạnh ngang
-- θ = 45° → Cạnh chéo
-
-### Minh họa Orientation
-
-```
-θ = 0°:    θ = 45°:    θ = 90°:    θ = 135°:
-  │          ╲           ───          ╱
-  │           ╲                      ╱
-  │            ╲                    ╱
-Cạnh dọc    Cạnh chéo   Cạnh ngang  Cạnh chéo
-```
-
-## HOG Pipeline
-
-### Bước 1: Chuyển Grayscale
-
-```python
-gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-```
-
-HOG làm việc trên intensity, không cần màu.
-
-### Bước 2: Tính Gradient
-
-```python
-Gx = cv2.Sobel(gray, cv2.CV_64F, 1, 0, ksize=3)
-Gy = cv2.Sobel(gray, cv2.CV_64F, 0, 1, ksize=3)
-```
-
-### Bước 3: Tính Magnitude và Orientation
-
-```python
-magnitude = np.sqrt(Gx**2 + Gy**2)
-orientation = np.arctan2(Gy, Gx) * 180 / np.pi
-orientation = np.abs(orientation)  # Unsigned [0, 180)
-```
-
-**Unsigned Orientation**: Dùng [0°, 180°) thay vì [0°, 360°) vì cạnh hướng 0° và 180° giống nhau về mặt hình học.
-
-### Bước 4: Chia Cells
-
-Chia ảnh thành các ô nhỏ (cells), mỗi cell tính histogram riêng:
-
-```
-┌─────────┬─────────┐
-│  Cell   │  Cell   │
-│  (0,0)  │  (0,1)  │
-├─────────┼─────────┤
-│  Cell   │  Cell   │
-│  (1,0)  │  (1,1)  │
-└─────────┴─────────┘
-```
-
-### Bước 5: Tính Histogram cho mỗi Cell
-
-Với mỗi cell:
-1. Chia orientation thành n bins (thường 9 bins, mỗi bin 20°)
-2. Vote vào bin tương ứng, **weighted by magnitude**
-
-```
-Bins (9 bins × 20°):
-[0-20°] [20-40°] [40-60°] [60-80°] [80-100°] [100-120°] [120-140°] [140-160°] [160-180°]
-
-Ví dụ: pixel có orientation=45°, magnitude=10
-→ Vote 10 vào bin [40-60°]
-```
-
-### Bước 6: Block Normalization
-
-Gộp nhiều cells thành block, normalize cùng nhau để robust với ánh sáng:
-
-```python
-block_hist = concatenate(cell_histograms)
-block_hist = block_hist / (||block_hist|| + ε)
+Orientation = arctan(Gy / Gx)
 ```
 
 ## Cấu trúc Feature Vector

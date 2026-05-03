@@ -55,7 +55,7 @@ class TextureExtractor(BaseFeatureExtractor):
 
     def _extract_lbp(self, gray: np.ndarray, mask: np.ndarray) -> np.ndarray:
         """
-        Local Binary Pattern (LBP)
+        Local Binary Pattern (LBP) - vectorized with NumPy.
 
         Ý tưởng:
         - Với mỗi pixel, so sánh với 8 neighbors
@@ -67,56 +67,38 @@ class TextureExtractor(BaseFeatureExtractor):
         - Giảm từ 256 bins xuống ~59 bins
         - Robust hơn với noise
         """
-        h, w = gray.shape
-        lbp = np.zeros((h, w), dtype=np.uint8)
-
-        # 8 neighbors offsets (clockwise from top-left)
-        offsets = [
-            (-1, -1), (-1, 0), (-1, 1),
-            (0, 1), (1, 1), (1, 0),
-            (1, -1), (0, -1)
+        # Vectorized LBP computation
+        padded = np.pad(gray, 1, mode='edge')
+        neighbors = [
+            padded[:-2, :-2], padded[:-2, 1:-1], padded[:-2, 2:],
+            padded[1:-1, 2:], padded[2:, 2:], padded[2:, 1:-1],
+            padded[2:, :-2], padded[1:-1, :-2]
         ]
+        center = padded[1:-1, 1:-1]
+        lbp = np.zeros_like(center, dtype=np.uint8)
+        for i, neighbor in enumerate(neighbors):
+            lbp |= (neighbor >= center).astype(np.uint8) << i
 
-        for i in range(1, h - 1):
-            for j in range(1, w - 1):
-                center = gray[i, j]
-                code = 0
-                for k, (di, dj) in enumerate(offsets):
-                    if gray[i + di, j + dj] >= center:
-                        code |= (1 << k)
-                lbp[i, j] = code
+        # Vectorized uniform map (256 values)
+        vals = np.arange(256, dtype=np.uint8)
+        binary = ((vals[:, None] >> np.arange(8)) & 1).astype(np.uint8)
+        wrap = np.concatenate([binary, binary[:, :1]], axis=1)
+        transitions = np.sum(wrap[:, 1:] != wrap[:, :-1], axis=1)
+        is_uniform = transitions <= 2
 
-        # Tính uniform LBP histogram
-        # Uniform: số transitions <= 2
-        def count_transitions(n):
-            binary = format(n, '08b')
-            binary_wrap = binary + binary[0]  # Wrap around
-            return sum(binary_wrap[i] != binary_wrap[i+1] for i in range(8))
+        uniform_map = np.empty(256, dtype=np.uint8)
+        uniform_map[is_uniform] = np.arange(is_uniform.sum(), dtype=np.uint8)
+        uniform_map[~is_uniform] = is_uniform.sum()
+        n_bins = is_uniform.sum() + 1
 
-        uniform_map = {}
-        uniform_idx = 0
-        for i in range(256):
-            if count_transitions(i) <= 2:
-                uniform_map[i] = uniform_idx
-                uniform_idx += 1
-            else:
-                uniform_map[i] = uniform_idx  # Non-uniform bin
-
-        n_bins = uniform_idx + 1  # ~59 bins
-
-        # Tính histogram
-        hist = np.zeros(n_bins)
-        pixel_count = 0
-
-        for i in range(1, h - 1):
-            for j in range(1, w - 1):
-                if mask[i, j] > 0:
-                    bin_idx = uniform_map[lbp[i, j]]
-                    hist[bin_idx] += 1
-                    pixel_count += 1
-
-        if pixel_count > 0:
-            hist = hist / pixel_count
+        # Histogram only on masked pixels
+        masked_lbp = lbp[mask > 0]
+        if len(masked_lbp) == 0:
+            hist = np.zeros(n_bins)
+        else:
+            mapped = uniform_map[masked_lbp]
+            hist = np.bincount(mapped, minlength=n_bins).astype(np.float64)
+            hist = hist / len(masked_lbp)
 
         # Giảm xuống 18 bins để gọn hơn
         hist_reduced = np.zeros(18)

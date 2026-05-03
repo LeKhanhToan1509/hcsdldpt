@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from fastapi import APIRouter, UploadFile, File, HTTPException
 from fastapi.responses import JSONResponse
 import cv2
@@ -28,7 +29,7 @@ async def get_feature_info(feature_type: str):
     extractor = get_extractor(feature_type)
     count = get_feature_count(feature_type)
 
-    readme_path = os.path.join(os.path.dirname(__file__), "..", "features", feature_type, "README.md")
+    readme_path = Path(os.path.dirname(__file__)).parent / "features" / Path(feature_type).name / "README.md"
     readme = ""
     if os.path.exists(readme_path):
         with open(readme_path, "r", encoding="utf-8") as f:

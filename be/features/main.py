@@ -100,13 +100,12 @@ def build_database(fish_dir: str = "fish", feature_types: list[str] = None):
         features_data = []
         all_features = []
 
-        # ========== BƯỚC 2: EXTRACT FEATURES ==========
         for filename in tqdm(image_files, desc=f"Extracting {extractor.name}"):
             filepath = os.path.join(fish_dir, filename)
 
             try:
-                # Đọc ảnh
-                image = cv2.imread(filepath)
+                img_array = np.fromfile(filepath, np.uint8)
+                image = cv2.imdecode(img_array, cv2.IMREAD_COLOR)
                 if image is None:
                     continue
 
@@ -135,7 +134,7 @@ def build_database(fish_dir: str = "fish", feature_types: list[str] = None):
         features_data_clean = [features_data[i] for i in range(len(features_data)) if keep_mask[i]]
         print(f"After removing outliers: {len(features_data_clean)}")
 
-        # ========== BƯỚC 4: NORMALIZE ==========
+        # ========== BƯỚC 4: NORMALIZE ==========11
         features_only = np.array([f for _, f in features_data_clean])
         features_norm = normalize_features(features_only)
 
